@@ -1,0 +1,1914 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>초등 2학년 수학 6단원 - 규칙 찾기 탐구 활동지</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+  import { getFirestore, collection, addDoc, onSnapshot, doc, updateDoc, deleteDoc, increment, query, orderBy } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyCegaPVHMfvtWv5Chpv9HjeAZQ4EPn9GX8",
+    authDomain: "poject1-6b511.firebaseapp.com",
+    projectId: "poject1-6b511",
+    storageBucket: "poject1-6b511.firebasestorage.app",
+    messagingSenderId: "580599172290",
+    appId: "1:580599172290:web:84debcc9c5cab2ae6dff5b",
+    measurementId: "G-04CB9HPYX0"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const db = getFirestore(app);
+  const patternsCol = collection(db, "patterns_grade2");
+
+  window.fbSync = {
+    addProblem: async (payload) => {
+      await addDoc(patternsCol, {
+        ...payload,
+        createdAt: Date.now(),
+        solvedCount: 0
+      });
+    },
+    incrementSolved: async (id) => {
+      const ref = doc(db, "patterns_grade2", id);
+      await updateDoc(ref, { solvedCount: increment(1) });
+    },
+    deleteProblem: async (id) => {
+      const ref = doc(db, "patterns_grade2", id);
+      await deleteDoc(ref);
+    }
+  };
+
+  const q = query(patternsCol, orderBy("createdAt", "desc"));
+  onSnapshot(q, (snapshot) => {
+    const list = [];
+    snapshot.forEach((d) => {
+      list.push({ id: d.id, ...d.data() });
+    });
+    window.sharedProblems = list;
+    const statusBadge = document.getElementById("sync-status");
+    if (statusBadge) {
+      statusBadge.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span> 학급 실시간 연결됨';
+      statusBadge.className = "inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200";
+    }
+    if (typeof window.renderWall === "function") {
+      window.renderWall();
+    }
+  }, (err) => {
+    console.error("Firestore sync error:", err);
+    const statusBadge = document.getElementById("sync-status");
+    if (statusBadge) {
+      statusBadge.innerHTML = '⚠️ 연결 확인 필요';
+      statusBadge.className = "inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200";
+    }
+  });
+</script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;500;700;900&display=swap');
+  body {
+    font-family: 'Noto Sans KR', sans-serif;
+    background-color: #f4f7fb;
+    user-select: none;
+  }
+  .title-font { font-family: 'Jua', sans-serif; }
+  .cell-btn { transition: transform 0.12s ease, box-shadow 0.12s ease; }
+  .cell-btn:active { transform: scale(0.93); }
+  .error-ring {
+    box-shadow: 0 0 0 3px #ef4444 !important;
+    background-color: #fef2f2 !important;
+    animation: shake 0.35s ease;
+  }
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-4px); }
+    75% { transform: translateX(4px); }
+  }
+  .custom-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+  .custom-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; }
+</style>
+</head>
+<body class="text-slate-800 min-h-screen flex flex-col">
+
+<!-- 상단 헤더 -->
+<header class="bg-white border-b border-slate-200 px-4 py-2.5 shadow-sm sticky top-0 z-30">
+  <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+    <div class="flex items-center gap-2.5">
+      <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center text-xl shadow">🧩</div>
+      <div>
+        <h1 class="title-font text-xl text-slate-900 leading-tight">2학년 6단원 · 규칙 찾기 탐구실</h1>
+        <p class="text-[11px] text-slate-500">나만의 규칙 무늬를 만들고, 친구의 숨은 규칙을 찾아보아요!</p>
+      </div>
+    </div>
+
+    <!-- 모드 전환 탭 -->
+    <nav class="flex bg-slate-100 p-1 rounded-xl gap-1">
+      <button id="tab-create" onclick="switchTab('create')" class="px-3.5 py-1.5 rounded-lg text-sm font-bold bg-indigo-600 text-white shadow-sm transition">
+        ① 내 무늬 만들기
+      </button>
+      <button id="tab-solve" onclick="switchTab('solve')" class="px-3.5 py-1.5 rounded-lg text-sm font-bold text-slate-600 hover:bg-white transition flex items-center gap-1.5">
+        ② 친구 문제 풀기 <span id="wall-count-badge" class="bg-indigo-100 text-indigo-700 text-xs px-1.5 py-0.5 rounded-full">0</span>
+      </button>
+      <button id="tab-reverse" onclick="switchTab('reverse')" class="px-3.5 py-1.5 rounded-lg text-sm font-bold text-slate-600 hover:bg-white transition">
+        ③ 설명 보고 거꾸로 만들기
+      </button>
+    </nav>
+
+    <div class="flex items-center gap-2">
+      <span id="sync-status" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-600 border border-slate-200">
+        ⏳ 연결 중...
+      </span>
+    </div>
+  </div>
+</header>
+
+<!-- 메인 영역 -->
+<main class="flex-1 max-w-7xl w-full mx-auto p-3 md:p-4">
+
+  <!-- ==================== 1. 내 무늬 만들기 탭 ==================== -->
+  <section id="view-create" class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+    
+    <!-- 왼쪽 교구함 (4칸) -->
+    <aside class="lg:col-span-4 bg-white rounded-2xl border border-slate-200 p-3.5 shadow-sm space-y-3">
+      <!-- 무늬 판 선택 (곱셈기호 X, 그림 기반) -->
+      <div>
+        <div class="text-xs font-bold text-slate-500 mb-1.5 flex items-center justify-between">
+          <span>1. 무늬 판 고르기</span>
+          <div id="grid-size-controls" class="flex items-center gap-1"></div>
+        </div>
+        <div class="grid grid-cols-4 gap-1.5">
+          <button onclick="setBoardType('row')" id="btype-row" class="btype-btn p-2 rounded-xl border-2 border-indigo-600 bg-indigo-50 flex flex-col items-center gap-1">
+            <div class="flex gap-0.5">
+              <span class="w-2.5 h-2.5 border border-indigo-600 rounded-xs bg-white"></span>
+              <span class="w-2.5 h-2.5 border border-indigo-600 rounded-xs bg-white"></span>
+              <span class="w-2.5 h-2.5 border border-indigo-600 rounded-xs bg-white"></span>
+            </div>
+            <span class="text-[11px] font-bold text-indigo-800">한 줄 판</span>
+          </button>
+          <button onclick="setBoardType('grid')" id="btype-grid" class="btype-btn p-2 rounded-xl border-2 border-slate-200 bg-white flex flex-col items-center gap-1">
+            <div class="grid grid-cols-2 gap-0.5">
+              <span class="w-2 h-2 border border-slate-500 bg-white"></span>
+              <span class="w-2 h-2 border border-slate-500 bg-white"></span>
+              <span class="w-2 h-2 border border-slate-500 bg-white"></span>
+              <span class="w-2 h-2 border border-slate-500 bg-white"></span>
+            </div>
+            <span class="text-[11px] font-bold text-slate-600">네모 격자판</span>
+          </button>
+          <button onclick="setBoardType('spiral')" id="btype-spiral" class="btype-btn p-2 rounded-xl border-2 border-slate-200 bg-white flex flex-col items-center gap-1">
+            <span class="text-sm leading-none">🌀</span>
+            <span class="text-[11px] font-bold text-slate-600">소용돌이 판</span>
+          </button>
+          <button onclick="setBoardType('free')" id="btype-free" class="btype-btn p-2 rounded-xl border-2 border-slate-200 bg-white flex flex-col items-center gap-1">
+            <span class="w-5 h-4 border border-dashed border-slate-400 rounded bg-slate-50"></span>
+            <span class="text-[11px] font-bold text-slate-600">자유 판</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 교구 카테고리 -->
+      <div>
+        <div class="text-xs font-bold text-slate-500 mb-1.5">2. 교구 고르기</div>
+        <div class="grid grid-cols-3 gap-1 bg-slate-100 p-1 rounded-xl mb-2">
+          <button onclick="setPaletteCat('shapes')" id="pcat-shapes" class="py-1 rounded-lg text-xs font-bold bg-white text-indigo-700 shadow-xs">평면도형</button>
+          <button onclick="setPaletteCat('objects')" id="pcat-objects" class="py-1 rounded-lg text-xs font-bold text-slate-600">물건·자연</button>
+          <button onclick="setPaletteCat('numbers')" id="pcat-numbers" class="py-1 rounded-lg text-xs font-bold text-slate-600">숫자 (1~100)</button>
+        </div>
+        <div id="palette-items" class="grid grid-cols-5 gap-1.5 max-h-36 overflow-y-auto custom-scroll p-1 bg-slate-50 rounded-xl border border-slate-200"></div>
+      </div>
+
+      <!-- 색깔 및 돌리기 옵션 -->
+      <div class="bg-slate-50 p-2.5 rounded-xl border border-slate-200 space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-slate-600">3. 색깔 & 돌리기</span>
+          <div class="flex gap-1">
+            <button onclick="rotateSelectedTool()" class="px-2 py-1 bg-white border border-slate-300 rounded-lg text-xs font-bold hover:bg-indigo-50 text-slate-700">
+              ↻ 90° 돌리기
+            </button>
+            <button onclick="clearBoard()" class="px-2 py-1 bg-white border border-rose-200 rounded-lg text-xs font-bold hover:bg-rose-50 text-rose-600">
+              모두 지우기
+            </button>
+          </div>
+        </div>
+        <div id="color-swatches" class="flex items-center gap-1.5 flex-wrap"></div>
+      </div>
+    </aside>
+
+    <!-- 오른쪽 무늬 판 + 규칙 문장 만들기 (8칸) -->
+    <div class="lg:col-span-8 space-y-3.5">
+      
+      <!-- 무늬 판 작업대 -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col items-center">
+        <div class="w-full flex items-center justify-between mb-3">
+          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 text-xs font-bold">
+            👆 칸을 눌러서 무늬를 채워보세요 (같은 모양을 한 번 더 누르면 지워져요)
+          </span>
+          <div id="selected-tool-preview" class="flex items-center gap-1.5 text-xs font-bold text-slate-600 bg-slate-100 px-2.5 py-1 rounded-lg"></div>
+        </div>
+        <div id="board-workspace" class="w-full flex justify-center items-center py-2 min-h-[220px]"></div>
+      </div>
+
+      <!-- 내 규칙 문장 완성하기 -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3 relative">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-base font-extrabold text-slate-800 flex items-center gap-1.5">
+            ✍️ 내 규칙 문장 완성하기
+          </h2>
+          <!-- 3가지 규칙 문장 형태 탭 -->
+          <div class="flex bg-slate-100 p-1 rounded-xl gap-1">
+            <button onclick="setRuleMode('repeat')" id="rmode-repeat" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-indigo-600 text-white shadow-xs">
+              🔁 칸 순서 반복
+            </button>
+            <button onclick="setRuleMode('bundle')" id="rmode-bundle" class="px-2.5 py-1 rounded-lg text-xs font-bold text-slate-600 hover:bg-white">
+              📚 줄 묶음 반복
+            </button>
+            <button onclick="setRuleMode('number')" id="rmode-number" class="px-2.5 py-1 rounded-lg text-xs font-bold text-slate-600 hover:bg-white">
+              🔢 수 배열(커지기·작아지기)
+            </button>
+          </div>
+        </div>
+
+        <!-- 안내 배너 + 마디 조절 -->
+        <div id="rule-sub-bar" class="flex flex-wrap items-center justify-between gap-2 bg-indigo-50/70 px-3 py-2 rounded-xl border border-indigo-100 text-xs text-indigo-800"></div>
+
+        <!-- 문장 완성 박스 -->
+        <div id="rule-sentence-box" class="bg-amber-50/60 border-2 border-amber-200/80 rounded-2xl p-3.5 relative"></div>
+
+        <!-- 인라인 아이콘 선택 팝오버 -->
+        <div id="inline-picker-popover" class="hidden bg-white border-2 border-indigo-500 rounded-2xl shadow-xl p-3 z-20 space-y-2"></div>
+
+        <!-- 하단 속성 체크박스 & 확인/올리기 버튼 -->
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <div id="rule-attr-checks" class="flex flex-wrap items-center gap-2"></div>
+          <div class="flex items-center gap-2 ml-auto">
+            <button onclick="verifyMyRule()" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow-sm transition">
+              ✨ 내 규칙 확인하기
+            </button>
+            <button id="btn-publish" onclick="openPublishModal()" disabled class="px-4 py-2.5 rounded-xl bg-slate-200 text-slate-400 font-bold text-sm transition cursor-not-allowed">
+              📌 학급 게시판에 올리기
+            </button>
+          </div>
+        </div>
+
+        <!-- 검증 피드백 메시지 -->
+        <div id="create-feedback" class="hidden rounded-xl p-3 text-sm font-bold"></div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ==================== 2. 친구 문제 풀기 탭 ==================== -->
+  <section id="view-solve" class="hidden space-y-4">
+    <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-wrap items-center justify-between gap-2">
+      <div>
+        <h2 class="text-lg font-extrabold text-slate-800">🏫 우리 반 친구들의 규칙 무늬 담벼락</h2>
+        <p class="text-xs text-slate-500">친구들이 만든 무늬를 보고 숨어 있는 규칙을 찾아보세요. 제작자와 다른 방향의 새로운 규칙도 정답이 될 수 있어요!</p>
+      </div>
+      <button onclick="toggleTeacherCleanMode()" id="btn-clean-mode" class="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-100">
+        🧹 카드 정리 모드
+      </button>
+    </div>
+
+    <!-- 담벼락 카드 그리드 -->
+    <div id="wall-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+  </section>
+
+  <!-- ==================== 3. 설명 보고 거꾸로 만들기 탭 ==================== -->
+  <section id="view-reverse" class="hidden max-w-4xl mx-auto space-y-4">
+    <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-50 text-rose-700 text-xs font-bold">
+          🎯 아래 규칙 설명을 읽고 빈 무늬 판을 채워보세요!
+        </span>
+        <button onclick="generateReverseProblem()" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700">
+          🔄 다른 문제 바꾸기
+        </button>
+      </div>
+
+      <!-- 문제 설명 박스 -->
+      <div id="reverse-prompt-box" class="bg-amber-50/70 border-2 border-amber-200 rounded-2xl p-4 text-base md:text-lg font-extrabold text-slate-800 flex flex-wrap items-center gap-2"></div>
+
+      <!-- 필요한 교구 바로 고르기 -->
+      <div class="flex flex-wrap items-center gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200">
+        <span class="text-xs font-bold text-slate-500">필요한 교구 바로 고르기:</span>
+        <div id="reverse-quick-tools" class="flex flex-wrap items-center gap-1.5"></div>
+      </div>
+
+      <!-- 거꾸로 만들기 무늬 판 -->
+      <div id="reverse-board-area" class="flex justify-center items-center py-4 min-h-[220px] bg-slate-50/50 rounded-2xl border border-dashed border-slate-300"></div>
+
+      <div class="flex items-center justify-between gap-2">
+        <button onclick="clearReverseBoard()" class="px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-600 hover:bg-slate-100">
+          판 비우기
+        </button>
+        <div class="flex items-center gap-2">
+          <button onclick="checkReverseAnswer()" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow-sm">
+            ✨ 완성한 무늬 확인하기
+          </button>
+          <button id="btn-next-reverse" onclick="generateReverseProblem()" class="hidden px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-sm">
+            다음 문제 도전하기 ➔
+          </button>
+        </div>
+      </div>
+
+      <div id="reverse-feedback" class="hidden rounded-xl p-3 text-sm font-bold"></div>
+    </div>
+  </section>
+
+</main>
+
+<!-- 게시하기 모달 -->
+<div id="publish-modal" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40 flex items-center justify-center p-4">
+  <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4">
+    <h3 class="text-lg font-extrabold text-slate-800">📌 학급 게시판에 내 문제 올리기</h3>
+    <p class="text-xs text-slate-500">친구들이 내 무늬를 보고 규칙을 맞힐 수 있도록 이름(또는 모둠)을 적어주세요!</p>
+    <div>
+      <label class="block text-xs font-bold text-slate-600 mb-1">만든 사람 이름</label>
+      <input id="author-name-input" type="text" placeholder="예: 2반 김민준" class="w-full px-3.5 py-2.5 rounded-xl border-2 border-slate-200 focus:border-indigo-500 outline-none text-sm font-bold" />
+    </div>
+    <div class="flex justify-end gap-2">
+      <button onclick="closePublishModal()" class="px-4 py-2 rounded-xl bg-slate-100 text-slate-600 font-bold text-sm">취소</button>
+      <button onclick="submitPublish()" class="px-5 py-2 rounded-xl bg-indigo-600 text-white font-bold text-sm shadow">올리기</button>
+    </div>
+  </div>
+</div>
+
+<!-- 친구 문제 풀기 모달 -->
+<div id="solve-modal" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40 flex items-center justify-center p-3 overflow-y-auto">
+  <div class="bg-white rounded-2xl max-w-3xl w-full p-4 md:p-5 shadow-2xl space-y-3.5 my-auto">
+    <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+      <div>
+        <span id="solve-modal-author" class="text-xs font-bold text-indigo-600 bg-indigo-50 px-2.5 py-0.5 rounded-full"></span>
+        <h3 class="text-base font-extrabold text-slate-800 mt-1">친구가 만든 무늬의 규칙을 찾아보세요!</h3>
+      </div>
+      <button onclick="closeSolveModal()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold">✕</button>
+    </div>
+
+    <!-- 친구 무늬 미리보기 -->
+    <div id="solve-board-preview" class="flex justify-center items-center py-3 bg-slate-50 rounded-2xl border border-slate-200"></div>
+
+    <!-- 도전자 규칙 입력 영역 -->
+    <div class="space-y-2.5 relative">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <span class="text-xs font-extrabold text-slate-700">내가 찾은 규칙 문장 완성하기:</span>
+        <div class="flex bg-slate-100 p-1 rounded-xl gap-1">
+          <button onclick="setSolveRuleMode('repeat')" id="srmode-repeat" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-indigo-600 text-white">🔁 칸 순서 반복</button>
+          <button onclick="setSolveRuleMode('bundle')" id="srmode-bundle" class="px-2.5 py-1 rounded-lg text-xs font-bold text-slate-600">📚 줄 묶음 반복</button>
+          <button onclick="setSolveRuleMode('number')" id="srmode-number" class="px-2.5 py-1 rounded-lg text-xs font-bold text-slate-600">🔢 수 배열</button>
+        </div>
+      </div>
+
+      <div id="solve-sub-bar" class="flex flex-wrap items-center justify-between gap-2 bg-indigo-50/70 px-3 py-1.5 rounded-xl text-xs text-indigo-800"></div>
+      <div id="solve-sentence-box" class="bg-amber-50/60 border-2 border-amber-200 rounded-2xl p-3"></div>
+      <div id="solve-inline-picker" class="hidden bg-white border-2 border-indigo-500 rounded-2xl shadow-xl p-3 z-30 space-y-2"></div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div id="solve-attr-checks" class="flex flex-wrap items-center gap-2"></div>
+        <button onclick="checkSolveAnswer()" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow ml-auto">
+          ✨ 정답 확인하기
+        </button>
+      </div>
+      <div id="solve-feedback" class="hidden rounded-xl p-3 text-sm font-bold"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ==================== 교구 & 색상 상수 ====================
+const SHAPES = [
+  { id: 'circle', name: '동그라미', cat: 'shapes' },
+  { id: 'triangle', name: '세모', cat: 'shapes' },
+  { id: 'square', name: '네모', cat: 'shapes' },
+  { id: 'star', name: '별', cat: 'shapes' },
+  { id: 'heart', name: '하트', cat: 'shapes' },
+  { id: 'diamond', name: '마름모', cat: 'shapes' },
+  { id: 'arrow', name: '화살표', cat: 'shapes' },
+  { id: 'flag', name: '깃발', cat: 'shapes' }
+];
+
+const OBJECTS = [
+  { id: 'apple', emoji: '🍎', name: '사과', cat: 'objects' },
+  { id: 'banana', emoji: '🍌', name: '바나나', cat: 'objects' },
+  { id: 'flower', emoji: '🌸', name: '꽃', cat: 'objects' },
+  { id: 'car', emoji: '🚗', name: '자동차', cat: 'objects' },
+  { id: 'chick', emoji: '🐥', name: '병아리', cat: 'objects' },
+  { id: 'rabbit', emoji: '🐰', name: '토끼', cat: 'objects' },
+  { id: 'sun', emoji: '☀️', name: '해', cat: 'objects' },
+  { id: 'moon', emoji: '🌙', name: '달', cat: 'objects' },
+  { id: 'leaf', emoji: '🍀', name: '네잎클로버', cat: 'objects' },
+  { id: 'pencil', emoji: '✏️', name: '연필', cat: 'objects' }
+];
+
+const COLORS = [
+  { id: 'red', name: '빨간색', hex: '#ef4444' },
+  { id: 'yellow', name: '노란색', hex: '#eab308' },
+  { id: 'blue', name: '파란색', hex: '#3b82f6' },
+  { id: 'green', name: '초록색', hex: '#22c55e' },
+  { id: 'purple', name: '보라색', hex: '#a855f7' },
+  { id: 'orange', name: '주황색', hex: '#f97316' },
+  { id: 'slate', name: '검정색', hex: '#334155' }
+];
+
+// ==================== 앱 상태 ====================
+window.sharedProblems = [];
+let teacherCleanMode = false;
+
+const state = {
+  boardType: 'grid', // row, grid, spiral, free
+  rowLen: 8,
+  gridRows: 3,
+  gridCols: 4,
+  spiralLen: 16,
+  cells: [], // { type, id, color, rot } | null
+  freeItems: [], // { x, y, item }
+  paletteCat: 'shapes',
+  selectedTool: { cat: 'shapes', id: 'circle', color: 'red', rot: 0 },
+  
+  // 규칙 문장 상태
+  ruleMode: 'repeat', // repeat, bundle, number
+  direction: 'row', // row, col, diag1, diag2, spiral
+  unitLen: 2,
+  ruleSlots: [null, null],
+  bundleCount: 2,
+  bundleLines: [
+    { lineIdx: 0, slots: [null, null, null, null] },
+    { lineIdx: 1, slots: [null, null, null, null] }
+  ],
+  numStep: 2,
+  numOp: 'inc', // inc, dec
+  checkColor: false,
+  checkRot: false,
+  verifiedRule: null,
+  activePickerTarget: null
+};
+
+// 친구 문제 풀기 상태
+const solveState = {
+  problem: null,
+  ruleMode: 'repeat',
+  direction: 'row',
+  unitLen: 2,
+  ruleSlots: [null, null],
+  bundleCount: 2,
+  bundleLines: [],
+  numStep: 2,
+  numOp: 'inc',
+  checkColor: false,
+  checkRot: false,
+  activePickerTarget: null
+};
+
+// 거꾸로 만들기 상태
+const reverseState = {
+  problem: null,
+  cells: [],
+  selectedTool: null
+};
+
+// ==================== SVG / 아이콘 렌더링 ====================
+function renderItemSVG(item, sizePx = 28) {
+  if (!item) return '';
+  const rotStyle = item.rot ? `transform: rotate(${item.rot}deg);` : '';
+  if (item.cat === 'objects') {
+    const obj = OBJECTS.find(o => o.id === item.id);
+    return `<span style="font-size:${sizePx * 0.85}px; line-height:1; display:inline-block; ${rotStyle}">${obj ? obj.emoji : '❓'}</span>`;
+  }
+  if (item.cat === 'numbers') {
+    const cObj = COLORS.find(c => c.id === (item.color || 'blue')) || COLORS[2];
+    return `<span style="font-size:${sizePx * 0.65}px; color:${cObj.hex}; font-weight:900; line-height:1; display:inline-block; ${rotStyle}">${item.id}</span>`;
+  }
+  const cObj = COLORS.find(c => c.id === (item.color || 'red')) || COLORS[0];
+  const fill = cObj.hex;
+  let inner = '';
+  switch (item.id) {
+    case 'circle':
+      inner = `<circle cx="16" cy="16" r="12" fill="${fill}" />`;
+      break;
+    case 'triangle':
+      inner = `<polygon points="16,3 29,27 3,27" fill="${fill}" />`;
+      break;
+    case 'square':
+      inner = `<rect x="4" y="4" width="24" height="24" rx="3" fill="${fill}" />`;
+      break;
+    case 'star':
+      inner = `<polygon points="16,2 20,11 30,12 22,19 25,29 16,23 7,29 10,19 2,12 12,11" fill="${fill}" />`;
+      break;
+    case 'heart':
+      inner = `<path d="M16 28 C16 28 3 19 3 10.5 C3 6.5 6.5 3.5 10.5 3.5 C13 3.5 15 4.8 16 6.8 C17 4.8 19 3.5 21.5 3.5 C25.5 3.5 29 6.5 29 10.5 C29 19 16 28 16 28 Z" fill="${fill}" />`;
+      break;
+    case 'diamond':
+      inner = `<polygon points="16,2 29,16 16,30 3,16" fill="${fill}" />`;
+      break;
+    case 'arrow':
+      inner = `<path d="M16 3 L28 15 L21 15 L21 29 L11 29 L11 15 L4 15 Z" fill="${fill}" />`;
+      break;
+    case 'flag':
+      inner = `<path d="M7 3 L7 29 M7 4 L27 10 L7 16 Z" stroke="${fill}" stroke-width="2.5" fill="${fill}" />`;
+      break;
+  }
+  return `<svg width="${sizePx}" height="${sizePx}" viewBox="0 0 32 32" style="display:inline-block; ${rotStyle}">${inner}</svg>`;
+}
+
+function getItemLabel(item) {
+  if (!item) return '';
+  if (item.cat === 'objects') {
+    const o = OBJECTS.find(x => x.id === item.id);
+    return o ? o.name : '';
+  }
+  if (item.cat === 'numbers') {
+    return `${item.id}`;
+  }
+  const s = SHAPES.find(x => x.id === item.id);
+  return s ? s.name : '';
+}
+
+// ==================== 초기화 & 탭 전환 ====================
+function init() {
+  initCells();
+  renderPalette();
+  renderColorSwatches();
+  renderSelectedToolPreview();
+  renderBoardWorkspace();
+  syncBundleSlotsLength();
+  renderRuleBuilder();
+  generateReverseProblem();
+}
+
+function switchTab(tab) {
+  ['create', 'solve', 'reverse'].forEach(t => {
+    document.getElementById(`view-${t}`).classList.toggle('hidden', t !== tab);
+    const btn = document.getElementById(`tab-${t}`);
+    if (t === tab) {
+      btn.className = "px-3.5 py-1.5 rounded-lg text-sm font-bold bg-indigo-600 text-white shadow-sm transition flex items-center gap-1.5";
+    } else {
+      btn.className = "px-3.5 py-1.5 rounded-lg text-sm font-bold text-slate-600 hover:bg-white transition flex items-center gap-1.5";
+    }
+  });
+  if (tab === 'solve') renderWall();
+}
+
+// ==================== 판 크기 및 교구함 ====================
+function initCells() {
+  let len = 8;
+  if (state.boardType === 'row') len = state.rowLen;
+  else if (state.boardType === 'grid') len = state.gridRows * state.gridCols;
+  else if (state.boardType === 'spiral') len = state.spiralLen;
+  else len = 12;
+  state.cells = new Array(len).fill(null);
+  state.verifiedRule = null;
+  updatePublishButton();
+}
+
+function setBoardType(type) {
+  state.boardType = type;
+  document.querySelectorAll('.btype-btn').forEach(b => {
+    b.className = "btype-btn p-2 rounded-xl border-2 border-slate-200 bg-white flex flex-col items-center gap-1";
+  });
+  const active = document.getElementById(`btype-${type}`);
+  if (active) active.className = "btype-btn p-2 rounded-xl border-2 border-indigo-600 bg-indigo-50 flex flex-col items-center gap-1";
+
+  if (type === 'row') state.direction = 'row';
+  else if (type === 'spiral') state.direction = 'spiral';
+  else if (type === 'grid') state.direction = 'row';
+
+  initCells();
+  renderGridSizeControls();
+  renderBoardWorkspace();
+  syncBundleSlotsLength();
+  renderRuleBuilder();
+}
+
+function renderGridSizeControls() {
+  const el = document.getElementById('grid-size-controls');
+  if (state.boardType === 'row') {
+    el.innerHTML = `
+      <button onclick="changeRowLen(-1)" class="px-1.5 py-0.5 bg-slate-100 rounded font-bold">-</button>
+      <span class="text-indigo-700 font-extrabold">${state.rowLen}칸</span>
+      <button onclick="changeRowLen(1)" class="px-1.5 py-0.5 bg-slate-100 rounded font-bold">+</button>
+    `;
+  } else if (state.boardType === 'grid') {
+    el.innerHTML = `
+      <span class="text-slate-600">가로</span>
+      <button onclick="changeGridDim('cols', -1)" class="px-1.5 bg-slate-100 rounded font-bold">-</button>
+      <span class="text-indigo-700 font-extrabold">${state.gridCols}</span>
+      <button onclick="changeGridDim('cols', 1)" class="px-1.5 bg-slate-100 rounded font-bold">+</button>
+      <span class="text-slate-600 ml-1">세로</span>
+      <button onclick="changeGridDim('rows', -1)" class="px-1.5 bg-slate-100 rounded font-bold">-</button>
+      <span class="text-indigo-700 font-extrabold">${state.gridRows}</span>
+      <button onclick="changeGridDim('rows', 1)" class="px-1.5 bg-slate-100 rounded font-bold">+</button>
+    `;
+  } else if (state.boardType === 'spiral') {
+    el.innerHTML = `
+      <button onclick="changeSpiralLen(-2)" class="px-1.5 py-0.5 bg-slate-100 rounded font-bold">-</button>
+      <span class="text-indigo-700 font-extrabold">${state.spiralLen}칸</span>
+      <button onclick="changeSpiralLen(2)" class="px-1.5 py-0.5 bg-slate-100 rounded font-bold">+</button>
+    `;
+  } else {
+    el.innerHTML = `<span class="text-[11px] text-slate-400">자유 배치</span>`;
+  }
+}
+
+function changeRowLen(d) {
+  state.rowLen = Math.max(4, Math.min(14, state.rowLen + d));
+  initCells(); renderGridSizeControls(); renderBoardWorkspace(); renderRuleBuilder();
+}
+function changeGridDim(dim, d) {
+  if (dim === 'rows') state.gridRows = Math.max(2, Math.min(5, state.gridRows + d));
+  else state.gridCols = Math.max(2, Math.min(6, state.gridCols + d));
+  initCells(); renderGridSizeControls(); renderBoardWorkspace(); syncBundleSlotsLength(); renderRuleBuilder();
+}
+function changeSpiralLen(d) {
+  state.spiralLen = Math.max(10, Math.min(24, state.spiralLen + d));
+  initCells(); renderGridSizeControls(); renderBoardWorkspace(); renderRuleBuilder();
+}
+
+function setPaletteCat(cat) {
+  state.paletteCat = cat;
+  ['shapes', 'objects', 'numbers'].forEach(c => {
+    const btn = document.getElementById(`pcat-${c}`);
+    btn.className = c === cat
+      ? "py-1 rounded-lg text-xs font-bold bg-white text-indigo-700 shadow-xs"
+      : "py-1 rounded-lg text-xs font-bold text-slate-600";
+  });
+  renderPalette();
+}
+
+function renderPalette() {
+  const container = document.getElementById('palette-items');
+  let list = [];
+  if (state.paletteCat === 'shapes') list = SHAPES;
+  else if (state.paletteCat === 'objects') list = OBJECTS;
+  else {
+    for (let i = 1; i <= 100; i++) list.push({ id: String(i), cat: 'numbers' });
+  }
+
+  container.innerHTML = list.map(item => {
+    const toolObj = { cat: item.cat, id: item.id, color: state.selectedTool.color, rot: state.selectedTool.rot };
+    const isSelected = state.selectedTool.cat === item.cat && state.selectedTool.id === item.id;
+    return `
+      <button onclick="selectTool('${item.cat}', '${item.id}')"
+        class="h-10 rounded-lg border ${isSelected ? 'border-indigo-600 bg-indigo-50 ring-2 ring-indigo-300' : 'border-slate-200 bg-white hover:bg-slate-100'} flex items-center justify-center transition">
+        ${renderItemSVG(toolObj, 24)}
+      </button>
+    `;
+  }).join('');
+}
+
+function renderColorSwatches() {
+  const el = document.getElementById('color-swatches');
+  el.innerHTML = COLORS.map(c => {
+    const active = state.selectedTool.color === c.id;
+    return `
+      <button onclick="selectColor('${c.id}')" title="${c.name}"
+        class="w-6 h-6 rounded-full border-2 ${active ? 'border-slate-900 scale-110 ring-2 ring-indigo-300' : 'border-white shadow-xs'}"
+        style="background-color:${c.hex}"></button>
+    `;
+  }).join('');
+}
+
+function selectTool(cat, id) {
+  state.selectedTool.cat = cat;
+  state.selectedTool.id = id;
+  renderPalette();
+  renderSelectedToolPreview();
+}
+
+function selectColor(colorId) {
+  state.selectedTool.color = colorId;
+  renderColorSwatches();
+  renderPalette();
+  renderSelectedToolPreview();
+}
+
+function rotateSelectedTool() {
+  state.selectedTool.rot = (state.selectedTool.rot + 90) % 360;
+  renderPalette();
+  renderSelectedToolPreview();
+}
+
+function renderSelectedToolPreview() {
+  const el = document.getElementById('selected-tool-preview');
+  el.innerHTML = `<span>선택한 교구:</span> ${renderItemSVG(state.selectedTool, 22)} <span class="text-indigo-700">${getItemLabel(state.selectedTool)}</span>`;
+}
+
+function clearBoard() {
+  state.cells = state.cells.map(() => null);
+  state.verifiedRule = null;
+  updatePublishButton();
+  renderBoardWorkspace();
+  hideFeedback('create-feedback');
+}
+
+// ==================== 무늬 판 렌더링 (한 줄 / 격자 / 소용돌이 / 자유) ====================
+function renderBoardWorkspace() {
+  renderGridSizeControls();
+  const ws = document.getElementById('board-workspace');
+  ws.innerHTML = renderBoardHTML(state.boardType, state.cells, {
+    rows: state.gridRows,
+    cols: state.gridCols,
+    interactive: true,
+    onClickFn: 'onCellClick'
+  });
+}
+
+function renderBoardHTML(type, cells, opts = {}) {
+  const { rows = 3, cols = 4, interactive = false, onClickFn = '', small = false, errorIndices = [] } = opts;
+  const cellSize = small ? 'w-9 h-9' : 'w-14 h-14 md:w-16 md:h-16';
+  const iconSize = small ? 20 : 32;
+
+  if (type === 'row' || type === 'free') {
+    return `
+      <div class="flex flex-wrap justify-center gap-2 p-3 bg-slate-50 rounded-2xl border border-slate-200">
+        ${cells.map((c, idx) => {
+          const errClass = errorIndices.includes(idx) ? 'error-ring' : '';
+          const clickAttr = interactive ? `onclick="${onClickFn}(${idx})"` : '';
+          return `
+            <button ${clickAttr} id="board-cell-${idx}"
+              class="cell-btn ${cellSize} rounded-xl bg-white border-2 ${c ? 'border-slate-300' : 'border-dashed border-slate-300'} flex items-center justify-center shadow-2xs ${errClass}">
+              ${c ? renderItemSVG(c, iconSize) : `<span class="text-[10px] text-slate-300">${idx + 1}</span>`}
+            </button>
+          `;
+        }).join('')}
+      </div>
+    `;
+  }
+
+  if (type === 'grid') {
+    return `
+      <div class="inline-grid gap-2 p-3 bg-slate-50 rounded-2xl border border-slate-200" style="grid-template-columns: repeat(${cols}, minmax(0, 1fr));">
+        ${cells.map((c, idx) => {
+          const errClass = errorIndices.includes(idx) ? 'error-ring' : '';
+          const clickAttr = interactive ? `onclick="${onClickFn}(${idx})"` : '';
+          return `
+            <button ${clickAttr} id="board-cell-${idx}"
+              class="cell-btn ${cellSize} rounded-xl bg-white border-2 ${c ? 'border-slate-300' : 'border-dashed border-slate-300'} flex items-center justify-center shadow-2xs ${errClass}">
+              ${c ? renderItemSVG(c, iconSize) : ''}
+            </button>
+          `;
+        }).join('')}
+      </div>
+    `;
+  }
+
+  if (type === 'spiral') {
+    // 아르키메데스 나선 좌표 계산 (중앙 시작 -> 바깥)
+    const count = cells.length;
+    const boxSize = small ? 210 : 320;
+    const cx = boxSize / 2;
+    const cy = boxSize / 2;
+    const btnPx = small ? 28 : 42;
+    let html = `<div class="relative bg-slate-50 rounded-full border-2 border-slate-200 shadow-inner" style="width:${boxSize}px; height:${boxSize}px;">`;
+    html += `<div class="absolute text-[10px] font-extrabold text-rose-500" style="left:${cx - 14}px; top:${cy - 24}px;">시작 ↻</div>`;
+    
+    for (let i = 0; i < count; i++) {
+      const t = i * 0.68;
+      const r = (small ? 18 : 26) + i * (small ? 4.4 : 6.8);
+      const x = cx + r * Math.cos(t) - btnPx / 2;
+      const y = cy + r * Math.sin(t) - btnPx / 2;
+      const c = cells[i];
+      const errClass = errorIndices.includes(i) ? 'error-ring' : '';
+      const clickAttr = interactive ? `onclick="${onClickFn}(${i})"` : '';
+      html += `
+        <button ${clickAttr} id="board-cell-${i}"
+          style="position:absolute; left:${x}px; top:${y}px; width:${btnPx}px; height:${btnPx}px;"
+          class="cell-btn rounded-full bg-white border-2 ${c ? 'border-indigo-400' : 'border-dashed border-slate-300'} flex items-center justify-center shadow-xs ${errClass}">
+          ${c ? renderItemSVG(c, small ? 16 : 24) : `<span class="text-[9px] text-slate-300">${i + 1}</span>`}
+        </button>
+      `;
+    }
+    html += `</div>`;
+    return html;
+  }
+  return '';
+}
+
+function onCellClick(idx) {
+  const cur = state.cells[idx];
+  const t = state.selectedTool;
+  if (cur && cur.cat === t.cat && cur.id === t.id && cur.color === t.color && cur.rot === t.rot) {
+    state.cells[idx] = null;
+  } else {
+    state.cells[idx] = { ...t };
+  }
+  state.verifiedRule = null;
+  updatePublishButton();
+  renderBoardWorkspace();
+  hideFeedback('create-feedback');
+}
+
+// ==================== 규칙 문장 완성하기 UI (3가지 모드) ====================
+function setRuleMode(mode) {
+  state.ruleMode = mode;
+  ['repeat', 'bundle', 'number'].forEach(m => {
+    const btn = document.getElementById(`rmode-${m}`);
+    btn.className = m === mode
+      ? "px-2.5 py-1 rounded-lg text-xs font-bold bg-indigo-600 text-white shadow-xs"
+      : "px-2.5 py-1 rounded-lg text-xs font-bold text-slate-600 hover:bg-white";
+  });
+  closeInlinePicker();
+  syncBundleSlotsLength();
+  renderRuleBuilder();
+}
+
+function changeUnitLen(d) {
+  state.unitLen = Math.max(2, Math.min(8, state.unitLen + d));
+  while (state.ruleSlots.length < state.unitLen) state.ruleSlots.push(null);
+  state.ruleSlots = state.ruleSlots.slice(0, state.unitLen);
+  renderRuleBuilder();
+}
+
+function changeBundleCount(d) {
+  state.bundleCount = Math.max(2, Math.min(4, state.bundleCount + d));
+  syncBundleSlotsLength();
+  renderRuleBuilder();
+}
+
+function getBundleLineLen(boardType, rows, cols, dir, lineIdx) {
+  if (boardType !== 'grid') return cols;
+  if (dir === 'row') return cols;
+  if (dir === 'col') return rows;
+  // 대각선: 0번째부터 (rows + cols - 2)번째까지 대각선 길이 계산
+  const maxDiag = rows + cols - 1;
+  const safeIdx = Math.max(0, Math.min(maxDiag - 1, lineIdx));
+  let count = 0;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const d = dir === 'diag1' ? (r + c) : (r + (cols - 1 - c));
+      if (d === safeIdx) count++;
+    }
+  }
+  return Math.max(1, count);
+}
+
+function syncBundleSlotsLength() {
+  while (state.bundleLines.length < state.bundleCount) {
+    state.bundleLines.push({ lineIdx: state.bundleLines.length, slots: [] });
+  }
+  state.bundleLines = state.bundleLines.slice(0, state.bundleCount);
+  state.bundleLines.forEach((bl, i) => {
+    const maxLines = getMaxDirectionLines(state.boardType, state.gridRows, state.gridCols, state.direction);
+    if (bl.lineIdx >= maxLines) bl.lineIdx = i % maxLines;
+    const reqLen = getBundleLineLen(state.boardType, state.gridRows, state.gridCols, state.direction, bl.lineIdx);
+    while (bl.slots.length < reqLen) bl.slots.push(null);
+    bl.slots = bl.slots.slice(0, reqLen);
+  });
+}
+
+function getMaxDirectionLines(boardType, rows, cols, dir) {
+  if (boardType !== 'grid') return 1;
+  if (dir === 'row') return rows;
+  if (dir === 'col') return cols;
+  return rows + cols - 1;
+}
+
+function setDirection(dir) {
+  state.direction = dir;
+  syncBundleSlotsLength();
+  renderRuleBuilder();
+}
+
+function renderDirectionButtons(currentDir, boardType, onChangeFn) {
+  const dirs = boardType === 'spiral'
+    ? [{ id: 'spiral', label: '소용돌이(시작→바깥)' }]
+    : boardType === 'row' || boardType === 'free'
+      ? [{ id: 'row', label: '가로(왼쪽→오른쪽)' }]
+      : [
+          { id: 'row', label: '가로' },
+          { id: 'col', label: '세로' },
+          { id: 'diag1', label: '대각선 ↘' },
+          { id: 'diag2', label: '대각선 ↗' }
+        ];
+  return `
+    <div class="inline-flex bg-rose-50 p-1 rounded-xl border border-rose-200 gap-1">
+      ${dirs.map(d => `
+        <button onclick="${onChangeFn}('${d.id}')"
+          class="px-3 py-1 rounded-lg text-xs md:text-sm font-extrabold transition ${currentDir === d.id ? 'bg-rose-500 text-white shadow-xs' : 'text-rose-700 hover:bg-rose-100'}">
+          ${d.label}
+        </button>
+      `).join('')}
+    </div>
+  `;
+}
+
+function renderRuleBuilder() {
+  const subBar = document.getElementById('rule-sub-bar');
+  const sentenceBox = document.getElementById('rule-sentence-box');
+  const attrBox = document.getElementById('rule-attr-checks');
+
+  if (state.ruleMode === 'repeat') {
+    subBar.innerHTML = `
+      <span>💡 서로 다른 모양이 2개 이상 섞인 마디가 반복되어야 해요!</span>
+      <div class="flex items-center gap-1.5 font-bold">
+        <span>마디 칸:</span>
+        <button onclick="changeUnitLen(-1)" class="w-6 h-6 rounded-full bg-white border border-indigo-200 text-indigo-700">-</button>
+        <span class="text-indigo-900">${state.unitLen}칸</span>
+        <button onclick="changeUnitLen(1)" class="w-6 h-6 rounded-full bg-white border border-indigo-200 text-indigo-700">+</button>
+      </div>
+    `;
+
+    sentenceBox.innerHTML = `
+      <div class="flex flex-wrap items-center gap-2.5 text-sm md:text-base font-extrabold text-slate-800">
+        ${renderDirectionButtons(state.direction, state.boardType, 'setDirection')}
+        <span>으로 보았을 때,</span>
+        <div class="inline-flex items-center gap-1.5">
+          ${state.ruleSlots.map((slot, idx) => `
+            <button onclick="openInlinePicker('create', 'repeat', 0, ${idx})"
+              class="w-12 h-12 rounded-xl bg-white border-2 ${slot ? 'border-indigo-500 shadow-xs' : 'border-dashed border-slate-400'} flex items-center justify-center hover:border-indigo-600 transition">
+              ${slot ? renderItemSVG(slot, 28) : '<span class="text-xs text-slate-400">선택</span>'}
+            </button>
+          `).join('')}
+        </div>
+        <span>모양이 반복되는 규칙이 있습니다.</span>
+      </div>
+    `;
+
+    attrBox.innerHTML = `
+      <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold cursor-pointer">
+        <input type="checkbox" ${state.checkColor ? 'checked' : ''} onchange="state.checkColor = this.checked" class="rounded text-indigo-600">
+        색깔도 함께 반복해요
+      </label>
+      <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold cursor-pointer">
+        <input type="checkbox" ${state.checkRot ? 'checked' : ''} onchange="state.checkRot = this.checked" class="rounded text-indigo-600">
+        돌리기(방향)도 함께 반복해요
+      </label>
+    `;
+  } else if (state.ruleMode === 'bundle') {
+    if (state.boardType !== 'grid') {
+      subBar.innerHTML = `<span>⚠️ <b>줄 묶음 반복</b>은 <b>네모 격자판</b>을 선택했을 때 사용할 수 있어요!</span>`;
+      sentenceBox.innerHTML = `<p class="text-xs font-bold text-slate-500">왼쪽에서 <b>[네모 격자판]</b>을 먼저 선택해 주세요.</p>`;
+      attrBox.innerHTML = '';
+      return;
+    }
+
+    const maxLines = getMaxDirectionLines(state.boardType, state.gridRows, state.gridCols, state.direction);
+    subBar.innerHTML = `
+      <span>💡 빈 줄 틀을 직접 채워서 어떤 줄들이 반복되는지 설명해 보세요!</span>
+      <div class="flex items-center gap-1.5 font-bold">
+        <span>반복 줄 수:</span>
+        <button onclick="changeBundleCount(-1)" class="w-6 h-6 rounded-full bg-white border border-indigo-200 text-indigo-700">-</button>
+        <span class="text-indigo-900">${state.bundleCount}줄</span>
+        <button onclick="changeBundleCount(1)" class="w-6 h-6 rounded-full bg-white border border-indigo-200 text-indigo-700">+</button>
+      </div>
+    `;
+
+    sentenceBox.innerHTML = `
+      <div class="space-y-3 text-sm font-extrabold text-slate-800">
+        <div class="flex flex-wrap items-center gap-2">
+          ${renderDirectionButtons(state.direction, state.boardType, 'setDirection')}
+          <span>으로 보았을 때,</span>
+        </div>
+        <div class="flex flex-wrap items-stretch gap-3">
+          ${state.bundleLines.map((bl, bIdx) => {
+            const lineOpts = Array.from({ length: maxLines }, (_, i) => `<option value="${i}" ${bl.lineIdx === i ? 'selected' : ''}>${i + 1}번째 줄</option>`).join('');
+            const isVertical = state.direction === 'col';
+            const isDiag = state.direction === 'diag1' || state.direction === 'diag2';
+            return `
+              <div class="bg-white border-2 border-indigo-200 rounded-xl p-2.5 flex flex-col items-center gap-2 shadow-2xs">
+                <select onchange="changeBundleLineIdx(${bIdx}, Number(this.value))"
+                  class="px-2 py-1 rounded-lg bg-indigo-50 text-indigo-800 text-xs font-extrabold border border-indigo-200 outline-none">
+                  ${lineOpts}
+                </select>
+                <div class="${isVertical ? 'flex flex-col gap-1' : 'flex items-center gap-1'}">
+                  ${bl.slots.map((s, sIdx) => {
+                    const offsetStyle = isDiag ? `style="margin-top:${sIdx * 6}px;"` : '';
+                    return `
+                      <button ${offsetStyle} onclick="openInlinePicker('create', 'bundle', ${bIdx}, ${sIdx})"
+                        class="w-10 h-10 rounded-lg bg-slate-50 border-2 ${s ? 'border-indigo-500 bg-white' : 'border-dashed border-slate-400'} flex items-center justify-center hover:border-indigo-600">
+                        ${s ? renderItemSVG(s, 22) : '<span class="text-[10px] text-slate-400">+</span>'}
+                      </button>
+                    `;
+                  }).join('')}
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+        <div>이 줄들이 순서대로 반복되는 규칙이 있습니다.</div>
+      </div>
+    `;
+
+    attrBox.innerHTML = `
+      <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold cursor-pointer">
+        <input type="checkbox" ${state.checkColor ? 'checked' : ''} onchange="state.checkColor = this.checked" class="rounded text-indigo-600">
+        색깔도 함께 비교해요
+      </label>
+    `;
+  } else if (state.ruleMode === 'number') {
+    subBar.innerHTML = `<span>💡 수배열판·곱셈배열판처럼 일정한 수만큼 커지거나 작아지는 규칙을 설명해 보세요!</span>`;
+    sentenceBox.innerHTML = `
+      <div class="flex flex-wrap items-center gap-2.5 text-sm md:text-base font-extrabold text-slate-800">
+        ${renderDirectionButtons(state.direction, state.boardType, 'setDirection')}
+        <span>으로 보았을 때,</span>
+        <input type="number" min="1" max="50" value="${state.numStep}" onchange="state.numStep = Math.max(1, Number(this.value))"
+          class="w-16 px-2 py-1.5 rounded-xl border-2 border-indigo-400 bg-white text-center text-indigo-700 font-black outline-none" />
+        <span>씩</span>
+        <select onchange="state.numOp = this.value" class="px-3 py-1.5 rounded-xl border-2 border-indigo-400 bg-white text-indigo-700 font-extrabold outline-none">
+          <option value="inc" ${state.numOp === 'inc' ? 'selected' : ''}>커지는</option>
+          <option value="dec" ${state.numOp === 'dec' ? 'selected' : ''}>작아지는</option>
+        </select>
+        <span>규칙이 있습니다.</span>
+      </div>
+    `;
+    attrBox.innerHTML = '';
+  }
+}
+
+function changeBundleLineIdx(bIdx, newLineIdx) {
+  state.bundleLines[bIdx].lineIdx = newLineIdx;
+  syncBundleSlotsLength();
+  renderRuleBuilder();
+}
+
+// ==================== 인라인 아이콘 선택 팝오버 ====================
+function openInlinePicker(context, mode, groupIdx, slotIdx) {
+  const target = { context, mode, groupIdx, slotIdx };
+  if (context === 'create') state.activePickerTarget = target;
+  else solveState.activePickerTarget = target;
+
+  const popId = context === 'create' ? 'inline-picker-popover' : 'solve-inline-picker';
+  const pop = document.getElementById(popId);
+  const boardCells = context === 'create' ? state.cells : solveState.problem.cells;
+
+  // 현재 판에 사용된 고유 아이콘 추출 (빠른 선택)
+  const uniqueBoardItems = [];
+  boardCells.forEach(c => {
+    if (!c) return;
+    if (!uniqueBoardItems.some(u => u.cat === c.cat && u.id === c.id && u.color === c.color && u.rot === c.rot)) {
+      uniqueBoardItems.push({ ...c });
+    }
+  });
+
+  pop.classList.remove('hidden');
+  pop.innerHTML = `
+    <div class="flex items-center justify-between border-b border-slate-100 pb-1.5">
+      <span class="text-xs font-extrabold text-indigo-700">✨ 칸에 넣을 모양·숫자를 고르세요</span>
+      <button onclick="closeInlinePicker('${context}')" class="text-xs font-bold text-slate-400 hover:text-slate-700">닫기 ✕</button>
+    </div>
+    ${uniqueBoardItems.length > 0 ? `
+      <div>
+        <div class="text-[11px] font-bold text-slate-500 mb-1">현재 무늬 판에 쓰인 모양 (빠른 선택)</div>
+        <div class="flex flex-wrap gap-1.5">
+          ${uniqueBoardItems.map((it, i) => `
+            <button onclick='applyPickerItem("${context}", ${JSON.stringify(it)})'
+              class="w-10 h-10 rounded-xl border-2 border-indigo-200 bg-indigo-50/50 hover:bg-indigo-100 flex items-center justify-center">
+              ${renderItemSVG(it, 24)}
+            </button>
+          `).join('')}
+        </div>
+      </div>
+    ` : ''}
+    <div>
+      <div class="text-[11px] font-bold text-slate-500 mb-1">전체 교구에서 고르기</div>
+      <div class="flex flex-wrap gap-1 max-h-28 overflow-y-auto custom-scroll p-1 bg-slate-50 rounded-xl">
+        ${SHAPES.map(s => {
+          const it = { cat: 'shapes', id: s.id, color: state.selectedTool.color, rot: state.selectedTool.rot };
+          return `<button onclick='applyPickerItem("${context}", ${JSON.stringify(it)})' class="w-9 h-9 rounded-lg bg-white border border-slate-200 hover:border-indigo-500 flex items-center justify-center">${renderItemSVG(it, 20)}</button>`;
+        }).join('')}
+        ${OBJECTS.map(o => {
+          const it = { cat: 'objects', id: o.id, color: 'red', rot: 0 };
+          return `<button onclick='applyPickerItem("${context}", ${JSON.stringify(it)})' class="w-9 h-9 rounded-lg bg-white border border-slate-200 hover:border-indigo-500 flex items-center justify-center">${renderItemSVG(it, 20)}</button>`;
+        }).join('')}
+        <button onclick='applyPickerItem("${context}", null)' class="px-2.5 h-9 rounded-lg bg-rose-50 border border-rose-200 text-rose-600 text-xs font-bold">칸 비우기</button>
+      </div>
+    </div>
+  `;
+}
+
+function closeInlinePicker(context = 'create') {
+  const pop = document.getElementById(context === 'create' ? 'inline-picker-popover' : 'solve-inline-picker');
+  if (pop) pop.classList.add('hidden');
+}
+
+function applyPickerItem(context, item) {
+  const target = context === 'create' ? state.activePickerTarget : solveState.activePickerTarget;
+  if (!target) return;
+  const st = context === 'create' ? state : solveState;
+
+  if (target.mode === 'repeat') {
+    st.ruleSlots[target.slotIdx] = item ? { ...item } : null;
+    if (context === 'create') renderRuleBuilder();
+    else renderSolveRuleBuilder();
+    // 다음 빈 칸 자동 포커스
+    if (item && target.slotIdx + 1 < st.ruleSlots.length) {
+      openInlinePicker(context, 'repeat', 0, target.slotIdx + 1);
+    } else {
+      closeInlinePicker(context);
+    }
+  } else if (target.mode === 'bundle') {
+    const line = st.bundleLines[target.groupIdx];
+    if (line) {
+      line.slots[target.slotIdx] = item ? { ...item } : null;
+      if (context === 'create') renderRuleBuilder();
+      else renderSolveRuleBuilder();
+      if (item && target.slotIdx + 1 < line.slots.length) {
+        openInlinePicker(context, 'bundle', target.groupIdx, target.slotIdx + 1);
+      } else {
+        closeInlinePicker(context);
+      }
+    }
+  }
+}
+
+// ==================== 초등 2학년 엄격한 규칙 검증 엔진 ====================
+function itemsEqual(a, b, checkColor = false, checkRot = false) {
+  if (!a || !b) return false;
+  if (a.cat !== b.cat || a.id !== b.id) return false;
+  if (a.cat === 'shapes' && checkColor && a.color !== b.color) return false;
+  if (checkRot && (a.rot || 0) !== (b.rot || 0)) return false;
+  return true;
+}
+
+function hasAtLeastTwoDistinctElements(slots, checkColor = false, checkRot = false) {
+  if (!slots || slots.length < 2) return false;
+  if (slots.some(s => !s)) return false;
+  const first = slots[0];
+  return slots.some(s => !itemsEqual(first, s, checkColor, checkRot));
+}
+
+function extractLinesFromBoard(boardType, cells, rows, cols, dir) {
+  if (boardType !== 'grid') {
+    return [cells.map((c, idx) => ({ item: c, idx }))];
+  }
+  const lines = [];
+  if (dir === 'row') {
+    for (let r = 0; r < rows; r++) {
+      const line = [];
+      for (let c = 0; c < cols; c++) {
+        const idx = r * cols + c;
+        line.push({ item: cells[idx], idx });
+      }
+      lines.push(line);
+    }
+  } else if (dir === 'col') {
+    for (let c = 0; c < cols; c++) {
+      const line = [];
+      for (let r = 0; r < rows; r++) {
+        const idx = r * cols + c;
+        line.push({ item: cells[idx], idx });
+      }
+      lines.push(line);
+    }
+  } else if (dir === 'diag1' || dir === 'diag2') {
+    const maxDiag = rows + cols - 1;
+    for (let d = 0; d < maxDiag; d++) {
+      const line = [];
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const curD = dir === 'diag1' ? (r + c) : (r + (cols - 1 - c));
+          if (curD === d) {
+            const idx = r * cols + c;
+            line.push({ item: cells[idx], idx });
+          }
+        }
+      }
+      lines.push(line);
+    }
+  }
+  return lines;
+}
+
+function validateBoardAgainstRule(boardObj, ruleObj) {
+  const { boardType, cells, rows, cols } = boardObj;
+  const filledCount = cells.filter(Boolean).length;
+  if (filledCount < 4) {
+    return { valid: false, msg: '무늬 판에 최소 4칸 이상 모양을 채워주세요!', errorIndices: [] };
+  }
+
+  // 1. 칸 순서 반복 규칙 검증
+  if (ruleObj.mode === 'repeat') {
+    const slots = ruleObj.slots;
+    if (slots.some(s => !s)) {
+      return { valid: false, msg: '규칙 문장의 빈 네모 칸을 모두 채워주세요!', errorIndices: [] };
+    }
+    if (!hasAtLeastTwoDistinctElements(slots, ruleObj.checkColor, ruleObj.checkRot)) {
+      return { valid: false, msg: '초등 2학년 규칙에서는 똑같은 모양 1가지만 나열하지 않고, 서로 다른 모양 2가지 이상이 섞인 마디가 반복되어야 해요!', errorIndices: [] };
+    }
+
+    const lines = extractLinesFromBoard(boardType, cells, rows, cols, ruleObj.direction);
+    const errorIndices = [];
+    let validLines = 0;
+
+    // (A) 격자판 가로/세로에서 한 줄 길이와 마디 길이가 같아 '줄 간 반복'이 성립하는 경우 지원
+    if (boardType === 'grid' && (ruleObj.direction === 'row' || ruleObj.direction === 'col')) {
+      const lineLen = lines[0].length;
+      if (lineLen === slots.length && lines.length >= 2) {
+        let allLinesMatchUnit = true;
+        lines.forEach(line => {
+          line.forEach((cellObj, i) => {
+            if (!itemsEqual(cellObj.item, slots[i], ruleObj.checkColor, ruleObj.checkRot)) {
+              allLinesMatchUnit = false;
+              errorIndices.push(cellObj.idx);
+            }
+          });
+        });
+        if (allLinesMatchUnit) {
+          return { valid: true, msg: '정답이에요! 한 줄 전체의 마디가 위아래(또는 양옆) 줄로 똑같이 반복되는 멋진 규칙을 만들었네요!' };
+        }
+      }
+    }
+
+    // (B) 대각선 체스판 배열 지원 (대각선 줄들이 마디 순서대로 번갈아 반복)
+    if (boardType === 'grid' && (ruleObj.direction === 'diag1' || ruleObj.direction === 'diag2')) {
+      const allFilled = cells.every(Boolean);
+      if (allFilled) {
+        let chessMatch = true;
+        lines.forEach((line, dIdx) => {
+          const expected = slots[dIdx % slots.length];
+          line.forEach(cellObj => {
+            if (!itemsEqual(cellObj.item, expected, ruleObj.checkColor, ruleObj.checkRot)) {
+              chessMatch = false;
+            }
+          });
+        });
+        if (chessMatch) {
+          return { valid: true, msg: '정답이에요! 대각선 줄마다 모양이 번갈아 반복되는 규칙을 정확히 찾았어요!' };
+        }
+      }
+    }
+
+    // (C) 일반적인 줄 내 순서 반복 검증 (최소 2회 이상 주기 반복)
+    for (const line of lines) {
+      const filledInLine = line.filter(x => x.item !== null);
+      if (filledInLine.length === 0) continue;
+      // 빈칸이 중간에 끼어 있으면 오답
+      if (filledInLine.length !== line.length && boardType === 'grid') {
+        line.filter(x => !x.item).forEach(x => errorIndices.push(x.idx));
+        continue;
+      }
+      if (filledInLine.length < slots.length * 2) {
+        filledInLine.forEach(x => errorIndices.push(x.idx));
+        continue;
+      }
+      let lineOk = true;
+      filledInLine.forEach((cellObj, idx) => {
+        const expected = slots[idx % slots.length];
+        if (!itemsEqual(cellObj.item, expected, ruleObj.checkColor, ruleObj.checkRot)) {
+          lineOk = false;
+          errorIndices.push(cellObj.idx);
+        }
+      });
+      if (lineOk) validLines++;
+    }
+
+    if (errorIndices.length === 0 && validLines >= 1) {
+      return { valid: true, msg: '정답이에요! 선택한 방향으로 일정한 마디가 순서대로 정확히 반복되고 있어요!' };
+    }
+    return {
+      valid: false,
+      msg: '무늬 판의 모양과 내가 적은 규칙 마디가 서로 맞지 않는 칸(빨간 테두리)이 있어요. 다시 확인해 볼까요?',
+      errorIndices
+    };
+  }
+
+  // 2. 줄 묶음 반복 규칙 검증
+  if (ruleObj.mode === 'bundle') {
+    if (boardType !== 'grid') {
+      return { valid: false, msg: '줄 묶음 반복은 네모 격자판에서만 가능해요!', errorIndices: [] };
+    }
+    const bLines = ruleObj.bundleLines;
+    if (bLines.some(bl => bl.slots.some(s => !s))) {
+      return { valid: false, msg: '빈 줄 틀의 모든 칸에 모양을 채워주세요!', errorIndices: [] };
+    }
+    // 줄들 사이에 최소 1개 이상의 차이가 있어야 함
+    const firstSlots = bLines[0].slots;
+    const hasDiffLine = bLines.some((bl, i) => i > 0 && (
+      bl.slots.length !== firstSlots.length ||
+      bl.slots.some((s, k) => !itemsEqual(s, firstSlots[k], ruleObj.checkColor, false))
+    ));
+    if (!hasDiffLine) {
+      return { valid: false, msg: '서로 다른 모양의 줄이 번갈아 반복되어야 규칙이 완성돼요!', errorIndices: [] };
+    }
+
+    const boardLines = extractLinesFromBoard(boardType, cells, rows, cols, ruleObj.direction);
+    if (boardLines.length < bLines.length + 1) {
+      return { valid: false, msg: '격자판의 줄 수가 반복을 확인하기에 너무 적어요. 격자 크기를 늘려보세요!', errorIndices: [] };
+    }
+
+    const errorIndices = [];
+    // 먼저 사용자가 채운 각 번째 줄 틀이 실제 격자판 해당 줄과 일치하는지 검증
+    bLines.forEach(bl => {
+      const actualLine = boardLines[bl.lineIdx];
+      if (!actualLine) return;
+      actualLine.forEach((cellObj, k) => {
+        if (!itemsEqual(cellObj.item, bl.slots[k], ruleObj.checkColor, false)) {
+          errorIndices.push(cellObj.idx);
+        }
+      });
+    });
+
+    // 격자판 전체 줄이 bLines 패턴대로 주기 반복되는지 검증
+    boardLines.forEach((actualLine, rIdx) => {
+      const expectedBundle = bLines[rIdx % bLines.length];
+      if (actualLine.length !== expectedBundle.slots.length) {
+        actualLine.forEach(c => errorIndices.push(c.idx));
+        return;
+      }
+      actualLine.forEach((cellObj, k) => {
+        if (!itemsEqual(cellObj.item, expectedBundle.slots[k], ruleObj.checkColor, false)) {
+          errorIndices.push(cellObj.idx);
+        }
+      });
+    });
+
+    if (errorIndices.length === 0) {
+      return { valid: true, msg: '완벽해요! 빈 줄 틀을 정확히 채웠고, 격자판 전체에서 줄 묶음이 순서대로 반복되고 있어요!' };
+    }
+    return {
+      valid: false,
+      msg: '빈 줄 틀에 채운 모양이나 격자판의 줄 배열이 규칙과 맞지 않는 부분이 있어요(빨간 테두리 확인).',
+      errorIndices: [...new Set(errorIndices)]
+    };
+  }
+
+  // 3. 수 배열 (커지기·작아지기) 규칙 검증
+  if (ruleObj.mode === 'number') {
+    const step = Number(ruleObj.numStep);
+    if (!step || step < 1) {
+      return { valid: false, msg: '몇씩 커지거나 작아지는지 1 이상의 수를 적어주세요!', errorIndices: [] };
+    }
+    const lines = extractLinesFromBoard(boardType, cells, rows, cols, ruleObj.direction);
+    const errorIndices = [];
+    let validLines = 0;
+
+    for (const line of lines) {
+      if (line.length < 2) continue;
+      if (line.some(c => !c.item || c.item.cat !== 'numbers')) {
+        line.forEach(c => { if (!c.item || c.item.cat !== 'numbers') errorIndices.push(c.idx); });
+        continue;
+      }
+      let lineOk = true;
+      for (let i = 1; i < line.length; i++) {
+        const prev = Number(line[i - 1].item.id);
+        const cur = Number(line[i].item.id);
+        const diff = ruleObj.numOp === 'inc' ? (cur - prev) : (prev - cur);
+        if (diff !== step) {
+          lineOk = false;
+          errorIndices.push(line[i].idx);
+        }
+      }
+      if (lineOk) validLines++;
+    }
+
+    if (errorIndices.length === 0 && validLines >= 1) {
+      return { valid: true, msg: `정답이에요! 선택한 방향으로 ${step}씩 ${ruleObj.numOp === 'inc' ? '커지는' : '작아지는'} 수 배열 규칙이 정확히 맞아요!` };
+    }
+    return {
+      valid: false,
+      msg: `선택한 방향으로 ${step}씩 ${ruleObj.numOp === 'inc' ? '커지지' : '작아지지'} 않는 칸(빨간 테두리)이 있어요!`,
+      errorIndices: [...new Set(errorIndices)]
+    };
+  }
+
+  return { valid: false, msg: '규칙을 다시 확인해 주세요.', errorIndices: [] };
+}
+
+function buildCurrentRuleObject(st) {
+  return {
+    mode: st.ruleMode,
+    direction: st.direction,
+    slots: st.ruleSlots.map(s => (s ? { ...s } : null)),
+    bundleLines: st.bundleLines.map(bl => ({
+      lineIdx: bl.lineIdx,
+      slots: bl.slots.map(s => (s ? { ...s } : null))
+    })),
+    numStep: st.numStep,
+    numOp: st.numOp,
+    checkColor: st.checkColor,
+    checkRot: st.checkRot
+  };
+}
+
+function verifyMyRule() {
+  const ruleObj = buildCurrentRuleObject(state);
+  const res = validateBoardAgainstRule({
+    boardType: state.boardType,
+    cells: state.cells,
+    rows: state.gridRows,
+    cols: state.gridCols
+  }, ruleObj);
+
+  const ws = document.getElementById('board-workspace');
+  ws.innerHTML = renderBoardHTML(state.boardType, state.cells, {
+    rows: state.gridRows,
+    cols: state.gridCols,
+    interactive: true,
+    onClickFn: 'onCellClick',
+    errorIndices: res.errorIndices || []
+  });
+
+  showFeedback('create-feedback', res.valid, res.msg);
+  if (res.valid) {
+    state.verifiedRule = ruleObj;
+    updatePublishButton();
+  } else {
+    state.verifiedRule = null;
+    updatePublishButton();
+  }
+}
+
+function updatePublishButton() {
+  const btn = document.getElementById('btn-publish');
+  if (state.verifiedRule) {
+    btn.disabled = false;
+    btn.className = "px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-sm transition cursor-pointer";
+  } else {
+    btn.disabled = true;
+    btn.className = "px-4 py-2.5 rounded-xl bg-slate-200 text-slate-400 font-bold text-sm transition cursor-not-allowed";
+  }
+}
+
+function showFeedback(elId, isSuccess, text) {
+  const el = document.getElementById(elId);
+  el.classList.remove('hidden');
+  el.className = isSuccess
+    ? "rounded-xl p-3 text-sm font-bold bg-emerald-50 text-emerald-800 border border-emerald-200"
+    : "rounded-xl p-3 text-sm font-bold bg-rose-50 text-rose-800 border border-rose-200";
+  el.innerHTML = (isSuccess ? '🎉 ' : '🧐 ') + text;
+}
+
+function hideFeedback(elId) {
+  const el = document.getElementById(elId);
+  if (el) el.classList.add('hidden');
+}
+
+// ==================== 학급 게시판 올리기 & 담벼락 렌더링 ====================
+function openPublishModal() {
+  if (!state.verifiedRule) return;
+  document.getElementById('publish-modal').classList.remove('hidden');
+  document.getElementById('author-name-input').focus();
+}
+
+function closePublishModal() {
+  document.getElementById('publish-modal').classList.add('hidden');
+}
+
+async function submitPublish() {
+  const nameInput = document.getElementById('author-name-input');
+  const author = nameInput.value.trim() || '익명 친구';
+  if (!state.verifiedRule) return;
+
+  const payload = {
+    author,
+    boardType: state.boardType,
+    rows: state.gridRows,
+    cols: state.gridCols,
+    cells: state.cells,
+    rule: state.verifiedRule
+  };
+
+  closePublishModal();
+  try {
+    if (window.fbSync) {
+      await window.fbSync.addProblem(payload);
+    }
+    showFeedback('create-feedback', true, `학급 게시판에 [${author}] 친구의 문제가 등록되었어요! '② 친구 문제 풀기' 탭에서 확인해 보세요.`);
+    state.verifiedRule = null;
+    updatePublishButton();
+  } catch (e) {
+    alert('게시판 등록 중 오류가 발생했습니다. 인터넷 연결을 확인해 주세요.');
+  }
+}
+
+function toggleTeacherCleanMode() {
+  teacherCleanMode = !teacherCleanMode;
+  const btn = document.getElementById('btn-clean-mode');
+  btn.className = teacherCleanMode
+    ? "px-3 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-bold shadow-xs"
+    : "px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-100";
+  renderWall();
+}
+
+async function deleteWallCard(id) {
+  if (!confirm('이 문제 카드를 게시판에서 삭제할까요?')) return;
+  if (window.fbSync) await window.fbSync.deleteProblem(id);
+}
+
+function renderWall() {
+  const list = window.sharedProblems || [];
+  const badge = document.getElementById('wall-count-badge');
+  if (badge) badge.textContent = list.length;
+
+  const grid = document.getElementById('wall-grid');
+  if (!grid) return;
+
+  if (list.length === 0) {
+    grid.innerHTML = `
+      <div class="col-span-full bg-white rounded-2xl border-2 border-dashed border-slate-300 p-10 text-center space-y-2">
+        <div class="text-4xl">🌱</div>
+        <h3 class="text-base font-extrabold text-slate-700">아직 올라온 친구 문제가 없어요!</h3>
+        <p class="text-xs text-slate-500"><b>① 내 무늬 만들기</b>에서 나만의 규칙을 완성해 첫 번째 주인공이 되어 보세요!</p>
+      </div>
+    `;
+    return;
+  }
+
+  grid.innerHTML = list.map(item => `
+    <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col justify-between gap-3 hover:border-indigo-400 transition relative">
+      ${teacherCleanMode ? `<button onclick="deleteWallCard('${item.id}')" class="absolute top-3 right-3 px-2 py-1 rounded-lg bg-rose-600 text-white text-xs font-bold shadow">삭제</button>` : ''}
+      <div class="flex items-center justify-between">
+        <span class="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-xs font-extrabold">✍️ ${item.author}</span>
+        <span class="text-xs font-bold text-emerald-600">도전 성공 ${item.solvedCount || 0}명</span>
+      </div>
+      <div class="flex justify-center items-center py-2 bg-slate-50 rounded-xl border border-slate-100">
+        ${renderBoardHTML(item.boardType, item.cells, { rows: item.rows, cols: item.cols, small: true })}
+      </div>
+      <div class="bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 text-center text-xs font-bold text-amber-800">
+        🔒 규칙 설명이 숨겨져 있어요!
+      </div>
+      <button onclick="openSolveModal('${item.id}')" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm transition">
+        🔍 규칙 찾아 도전하기
+      </button>
+    </div>
+  `).join('');
+}
+
+// ==================== 친구 문제 풀기 모달 ====================
+function openSolveModal(problemId) {
+  const prob = (window.sharedProblems || []).find(p => p.id === problemId);
+  if (!prob) return;
+  solveState.problem = prob;
+  solveState.ruleMode = 'repeat';
+  solveState.direction = prob.boardType === 'spiral' ? 'spiral' : 'row';
+  solveState.unitLen = 2;
+  solveState.ruleSlots = [null, null];
+  solveState.bundleCount = 2;
+  solveState.bundleLines = [
+    { lineIdx: 0, slots: new Array(prob.cols || 3).fill(null) },
+    { lineIdx: 1, slots: new Array(prob.cols || 3).fill(null) }
+  ];
+  solveState.numStep = 2;
+  solveState.numOp = 'inc';
+  solveState.checkColor = false;
+  solveState.checkRot = false;
+
+  document.getElementById('solve-modal-author').textContent = `만든 친구: ${prob.author}`;
+  document.getElementById('solve-board-preview').innerHTML = renderBoardHTML(prob.boardType, prob.cells, {
+    rows: prob.rows,
+    cols: prob.cols,
+    small: false
+  });
+  hideFeedback('solve-feedback');
+  closeInlinePicker('solve');
+  renderSolveRuleBuilder();
+  document.getElementById('solve-modal').classList.remove('hidden');
+}
+
+function closeSolveModal() {
+  document.getElementById('solve-modal').classList.add('hidden');
+}
+
+function setSolveRuleMode(mode) {
+  solveState.ruleMode = mode;
+  ['repeat', 'bundle', 'number'].forEach(m => {
+    const btn = document.getElementById(`srmode-${m}`);
+    btn.className = m === mode
+      ? "px-2.5 py-1 rounded-lg text-xs font-bold bg-indigo-600 text-white"
+      : "px-2.5 py-1 rounded-lg text-xs font-bold text-slate-600";
+  });
+  closeInlinePicker('solve');
+  renderSolveRuleBuilder();
+}
+
+function setSolveDirection(dir) {
+  solveState.direction = dir;
+  const prob = solveState.problem;
+  const maxLines = getMaxDirectionLines(prob.boardType, prob.rows, prob.cols, dir);
+  solveState.bundleLines.forEach((bl, i) => {
+    if (bl.lineIdx >= maxLines) bl.lineIdx = i % maxLines;
+    const reqLen = getBundleLineLen(prob.boardType, prob.rows, prob.cols, dir, bl.lineIdx);
+    bl.slots = new Array(reqLen).fill(null);
+  });
+  renderSolveRuleBuilder();
+}
+
+function renderSolveRuleBuilder() {
+  const prob = solveState.problem;
+  const subBar = document.getElementById('solve-sub-bar');
+  const sentenceBox = document.getElementById('solve-sentence-box');
+  const attrBox = document.getElementById('solve-attr-checks');
+
+  if (solveState.ruleMode === 'repeat') {
+    subBar.innerHTML = `
+      <span>마디 칸을 채워 친구의 규칙을 설명해 보세요.</span>
+      <div class="flex items-center gap-1 font-bold">
+        <button onclick="solveState.unitLen=Math.max(2,solveState.unitLen-1);solveState.ruleSlots=solveState.ruleSlots.slice(0,solveState.unitLen);renderSolveRuleBuilder()" class="w-5 h-5 rounded-full bg-white border">-</button>
+        <span>${solveState.unitLen}칸</span>
+        <button onclick="solveState.unitLen=Math.min(6,solveState.unitLen+1);while(solveState.ruleSlots.length<solveState.unitLen)solveState.ruleSlots.push(null);renderSolveRuleBuilder()" class="w-5 h-5 rounded-full bg-white border">+</button>
+      </div>
+    `;
+    sentenceBox.innerHTML = `
+      <div class="flex flex-wrap items-center gap-2 text-sm font-extrabold text-slate-800">
+        ${renderDirectionButtons(solveState.direction, prob.boardType, 'setSolveDirection')}
+        <span>으로 보았을 때,</span>
+        <div class="inline-flex items-center gap-1.5">
+          ${solveState.ruleSlots.map((slot, idx) => `
+            <button onclick="openInlinePicker('solve', 'repeat', 0, ${idx})"
+              class="w-11 h-11 rounded-xl bg-white border-2 ${slot ? 'border-indigo-500' : 'border-dashed border-slate-400'} flex items-center justify-center">
+              ${slot ? renderItemSVG(slot, 24) : '<span class="text-[10px] text-slate-400">선택</span>'}
+            </button>
+          `).join('')}
+        </div>
+        <span>모양이 반복되는 규칙이 있습니다.</span>
+      </div>
+    `;
+    attrBox.innerHTML = `
+      <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold cursor-pointer">
+        <input type="checkbox" ${solveState.checkColor ? 'checked' : ''} onchange="solveState.checkColor = this.checked"> 색깔도 함께 반복해요
+      </label>
+      <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold cursor-pointer">
+        <input type="checkbox" ${solveState.checkRot ? 'checked' : ''} onchange="solveState.checkRot = this.checked"> 돌리기도 함께 반복해요
+      </label>
+    `;
+  } else if (solveState.ruleMode === 'bundle') {
+    if (prob.boardType !== 'grid') {
+      subBar.innerHTML = `<span>이 문제는 네모 격자판이 아니므로 칸 순서 반복을 이용해 주세요!</span>`;
+      sentenceBox.innerHTML = '';
+      attrBox.innerHTML = '';
+      return;
+    }
+    const maxLines = getMaxDirectionLines(prob.boardType, prob.rows, prob.cols, solveState.direction);
+    subBar.innerHTML = `<span>빈 줄 틀을 채워 어떤 줄들이 반복되는지 설명해 보세요!</span>`;
+    sentenceBox.innerHTML = `
+      <div class="space-y-2 text-sm font-extrabold text-slate-800">
+        <div class="flex items-center gap-2">
+          ${renderDirectionButtons(solveState.direction, prob.boardType, 'setSolveDirection')}
+          <span>으로 보았을 때,</span>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          ${solveState.bundleLines.map((bl, bIdx) => {
+            const opts = Array.from({ length: maxLines }, (_, i) => `<option value="${i}" ${bl.lineIdx === i ? 'selected' : ''}>${i + 1}번째 줄</option>`).join('');
+            const isVertical = solveState.direction === 'col';
+            return `
+              <div class="bg-white border border-indigo-200 rounded-xl p-2 flex flex-col items-center gap-1.5">
+                <select onchange="solveState.bundleLines[${bIdx}].lineIdx=Number(this.value);setSolveDirection(solveState.direction)" class="text-xs font-bold bg-indigo-50 px-2 py-0.5 rounded">${opts}</select>
+                <div class="${isVertical ? 'flex flex-col gap-1' : 'flex gap-1'}">
+                  ${bl.slots.map((s, sIdx) => `
+                    <button onclick="openInlinePicker('solve', 'bundle', ${bIdx}, ${sIdx})"
+                      class="w-9 h-9 rounded-lg bg-slate-50 border-2 ${s ? 'border-indigo-500 bg-white' : 'border-dashed border-slate-400'} flex items-center justify-center">
+                      ${s ? renderItemSVG(s, 20) : '+'}
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+        <div>이 줄들이 순서대로 반복되는 규칙이 있습니다.</div>
+      </div>
+    `;
+    attrBox.innerHTML = `
+      <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold cursor-pointer">
+        <input type="checkbox" ${solveState.checkColor ? 'checked' : ''} onchange="solveState.checkColor = this.checked"> 색깔도 함께 비교해요
+      </label>
+    `;
+  } else {
+    subBar.innerHTML = `<span>일정한 수만큼 커지거나 작아지는 규칙을 찾아보세요.</span>`;
+    sentenceBox.innerHTML = `
+      <div class="flex flex-wrap items-center gap-2 text-sm font-extrabold text-slate-800">
+        ${renderDirectionButtons(solveState.direction, prob.boardType, 'setSolveDirection')}
+        <span>으로 보았을 때,</span>
+        <input type="number" min="1" max="50" value="${solveState.numStep}" onchange="solveState.numStep=Math.max(1,Number(this.value))" class="w-14 px-2 py-1 rounded-lg border-2 border-indigo-400 text-center font-black" />
+        <span>씩</span>
+        <select onchange="solveState.numOp=this.value" class="px-2 py-1 rounded-lg border-2 border-indigo-400 font-extrabold">
+          <option value="inc" ${solveState.numOp === 'inc' ? 'selected' : ''}>커지는</option>
+          <option value="dec" ${solveState.numOp === 'dec' ? 'selected' : ''}>작아지는</option>
+        </select>
+        <span>규칙이 있습니다.</span>
+      </div>
+    `;
+    attrBox.innerHTML = '';
+  }
+}
+
+function formatRuleSummaryText(rule) {
+  const dirMap = { row: '가로', col: '세로', diag1: '대각선 ↘', diag2: '대각선 ↗', spiral: '소용돌이' };
+  const dirName = dirMap[rule.direction] || '가로';
+  if (rule.mode === 'number') {
+    return `[${dirName}] 방향으로 ${rule.numStep}씩 ${rule.numOp === 'inc' ? '커지는' : '작아지는'} 규칙`;
+  }
+  if (rule.mode === 'bundle') {
+    return `[${dirName}] 방향으로 줄 묶음이 순서대로 반복되는 규칙`;
+  }
+  const names = rule.slots.map(s => getItemLabel(s)).join(' → ');
+  return `[${dirName}] 방향으로 [${names}] 모양이 반복되는 규칙`;
+}
+
+async function checkSolveAnswer() {
+  const prob = solveState.problem;
+  const userRule = buildCurrentRuleObject(solveState);
+  const res = validateBoardAgainstRule({
+    boardType: prob.boardType,
+    cells: prob.cells,
+    rows: prob.rows,
+    cols: prob.cols
+  }, userRule);
+
+  if (!res.valid) {
+    showFeedback('solve-feedback', false, res.msg);
+    return;
+  }
+
+  const origRule = prob.rule;
+  const isSameDirAndMode = origRule && origRule.mode === userRule.mode && origRule.direction === userRule.direction;
+  const origSummary = origRule ? formatRuleSummaryText(origRule) : '';
+
+  if (isSameDirAndMode) {
+    showFeedback('solve-feedback', true, `맞았어요! 만든 친구와 똑같은 규칙을 찾았네요! (${origSummary})`);
+  } else {
+    showFeedback('solve-feedback', true, `와! 또 다른 규칙을 찾았네요! 정말 대단해요! (참고: 만든 친구는 "${origSummary}"으로 설명했어요.)`);
+  }
+
+  if (window.fbSync && prob.id) {
+    await window.fbSync.incrementSolved(prob.id);
+  }
+}
+
+// ==================== ③ 설명 보고 거꾸로 만들기 (무한 자동 생성기) ====================
+function generateReverseProblem() {
+  document.getElementById('btn-next-reverse').classList.add('hidden');
+  hideFeedback('reverse-feedback');
+
+  const problemTypes = ['row_repeat', 'grid_repeat', 'spiral_repeat', 'number_seq'];
+  const pickType = problemTypes[Math.floor(Math.random() * problemTypes.length)];
+
+  if (pickType === 'number_seq') {
+    // 숫자는 오직 수 배열(커지기·작아지기) 문제로만 출제
+    const isGrid = Math.random() > 0.5;
+    const step = [2, 3, 4, 5, 10][Math.floor(Math.random() * 5)];
+    const start = [1, 2, 5, 10][Math.floor(Math.random() * 4)];
+    const rows = 3, cols = 3;
+    const dir = isGrid ? (Math.random() > 0.5 ? 'row' : 'col') : 'row';
+    const boardType = isGrid ? 'grid' : 'row';
+    const len = isGrid ? rows * cols : 6;
+    const tools = [];
+    for (let i = 0; i < 6; i++) {
+      tools.push({ cat: 'numbers', id: String(start + i * step), color: 'blue', rot: 0 });
+    }
+    reverseState.problem = {
+      mode: 'number',
+      boardType,
+      rows,
+      cols,
+      direction: dir,
+      numStep: step,
+      numOp: 'inc',
+      startNum: start,
+      tools
+    };
+  } else {
+    // 순서 반복 문제는 도형과 물건에서만 출제 (물건에는 색깔 조건 제외)
+    const useShapes = Math.random() > 0.4;
+    const unitLen = Math.random() > 0.5 ? 2 : 3;
+    const slots = [];
+    if (useShapes) {
+      const shuffledShapes = [...SHAPES].sort(() => Math.random() - 0.5);
+      const shuffledColors = [...COLORS.slice(0, 5)].sort(() => Math.random() - 0.5);
+      for (let i = 0; i < unitLen; i++) {
+        slots.push({
+          cat: 'shapes',
+          id: shuffledShapes[i].id,
+          color: shuffledColors[i].id,
+          rot: 0
+        });
+      }
+    } else {
+      const shuffledObjs = [...OBJECTS].sort(() => Math.random() - 0.5);
+      for (let i = 0; i < unitLen; i++) {
+        slots.push({
+          cat: 'objects',
+          id: shuffledObjs[i].id,
+          color: 'red',
+          rot: 0
+        });
+      }
+    }
+
+    const boardType = pickType === 'spiral_repeat' ? 'spiral' : (pickType === 'grid_repeat' ? 'grid' : 'row');
+    const rows = 3, cols = unitLen === 3 ? 6 : 4;
+    const len = boardType === 'spiral' ? 12 : (boardType === 'grid' ? rows * cols : unitLen * 3);
+    const dir = boardType === 'spiral' ? 'spiral' : (boardType === 'grid' && Math.random() > 0.5 ? 'col' : 'row');
+
+    reverseState.problem = {
+      mode: 'repeat',
+      boardType,
+      rows,
+      cols,
+      direction: dir,
+      slots,
+      checkColor: useShapes,
+      checkRot: false,
+      tools: slots
+    };
+  }
+
+  const len = reverseState.problem.boardType === 'spiral'
+    ? 12
+    : (reverseState.problem.boardType === 'grid'
+      ? reverseState.problem.rows * reverseState.problem.cols
+      : (reverseState.problem.mode === 'number' ? 6 : reverseState.problem.slots.length * 3));
+
+  reverseState.cells = new Array(len).fill(null);
+  reverseState.selectedTool = { ...reverseState.problem.tools[0] };
+  renderReverseWorkspace();
+}
+
+function renderReverseWorkspace() {
+  const prob = reverseState.problem;
+  const dirMap = { row: '가로', col: '세로', spiral: '소용돌이' };
+  const promptBox = document.getElementById('reverse-prompt-box');
+
+  if (prob.mode === 'number') {
+    promptBox.innerHTML = `
+      <span class="px-3 py-1 rounded-xl bg-rose-500 text-white text-sm">${dirMap[prob.direction]}</span>
+      <span>으로 보았을 때, 첫 칸 <span class="text-indigo-600 underline">${prob.startNum}</span>부터 시작해 <span class="text-indigo-600 underline">${prob.numStep}씩 커지는</span> 규칙으로 수 배열을 만들어 보세요!</span>
+    `;
+  } else {
+    const badges = prob.slots.map(s => `
+      <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-900 text-sm">
+        ${renderItemSVG(s, 22)}
+        <span>${getItemLabel(s)}</span>
+      </span>
+    `).join('<span class="text-slate-400">➔</span>');
+    promptBox.innerHTML = `
+      <span class="px-3 py-1 rounded-xl bg-rose-500 text-white text-sm">${dirMap[prob.direction]}</span>
+      <span>으로 보았을 때,</span>
+      <div class="inline-flex flex-wrap items-center gap-1.5">${badges}</div>
+      <span>순서로 반복되게 무늬를 만들어 보세요!</span>
+    `;
+  }
+
+  const qTools = document.getElementById('reverse-quick-tools');
+  qTools.innerHTML = prob.tools.map((t, i) => {
+    const active = reverseState.selectedTool && reverseState.selectedTool.cat === t.cat && reverseState.selectedTool.id === t.id && reverseState.selectedTool.color === t.color;
+    return `
+      <button onclick='selectReverseTool(${JSON.stringify(t)})'
+        class="px-2.5 py-1.5 rounded-xl border-2 ${active ? 'border-indigo-600 bg-indigo-50 ring-2 ring-indigo-200' : 'border-slate-200 bg-white'} inline-flex items-center gap-1.5 text-xs font-extrabold">
+        ${renderItemSVG(t, 20)}
+        ${t.cat !== 'numbers' ? `<span>${getItemLabel(t)}</span>` : ''}
+      </button>
+    `;
+  }).join('');
+
+  document.getElementById('reverse-board-area').innerHTML = renderBoardHTML(prob.boardType, reverseState.cells, {
+    rows: prob.rows,
+    cols: prob.cols,
+    interactive: true,
+    onClickFn: 'onReverseCellClick'
+  });
+}
+
+function selectReverseTool(t) {
+  reverseState.selectedTool = { ...t };
+  renderReverseWorkspace();
+}
+
+function onReverseCellClick(idx) {
+  const cur = reverseState.cells[idx];
+  const t = reverseState.selectedTool;
+  if (cur && cur.cat === t.cat && cur.id === t.id && cur.color === t.color) {
+    reverseState.cells[idx] = null;
+  } else {
+    reverseState.cells[idx] = { ...t };
+  }
+  renderReverseWorkspace();
+}
+
+function clearReverseBoard() {
+  reverseState.cells = reverseState.cells.map(() => null);
+  hideFeedback('reverse-feedback');
+  renderReverseWorkspace();
+}
+
+function checkReverseAnswer() {
+  const prob = reverseState.problem;
+  if (reverseState.cells.some(c => !c)) {
+    showFeedback('reverse-feedback', false, '빈 칸을 끝까지 모두 채운 뒤 확인해 주세요!');
+    return;
+  }
+
+  const res = validateBoardAgainstRule({
+    boardType: prob.boardType,
+    cells: reverseState.cells,
+    rows: prob.rows,
+    cols: prob.cols
+  }, prob);
+
+  if (res.valid) {
+    showFeedback('reverse-feedback', true, '정답이에요! 설명을 읽고 규칙에 맞는 무늬 판을 정확히 완성했어요!');
+    document.getElementById('btn-next-reverse').classList.remove('hidden');
+  } else {
+    document.getElementById('reverse-board-area').innerHTML = renderBoardHTML(prob.boardType, reverseState.cells, {
+      rows: prob.rows,
+      cols: prob.cols,
+      interactive: true,
+      onClickFn: 'onReverseCellClick',
+      errorIndices: res.errorIndices || []
+    });
+    showFeedback('reverse-feedback', false, res.msg);
+  }
+}
+
+window.addEventListener('DOMContentLoaded', init);
+</script>
+</body>
+</html>
